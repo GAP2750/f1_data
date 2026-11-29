@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F1 Dashboard</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,.10); --wash: rgba(11,11,11,.05);
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17;
+    --record: #c62f30;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,.10); --wash: rgba(255,255,255,.07);
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23;
+      --record: #ff7576;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 16px; margin: 0 0 2px; }
+  h3 { font-size: 14px; margin: 0; }
+  .sub { color: var(--ink-2); margin: 0 0 12px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0; }
+  select, button { font: inherit; color: inherit; background: var(--surface);
+                   border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button:hover { background: var(--wash); }
+  button:disabled { cursor: default; opacity: .55; background: var(--surface); }
+  .top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
+  .update { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 420px; }
+  .update p { margin: 0; color: var(--ink-2); font-size: 12px; text-align: right; }
+  .update code { user-select: all; }
+  button[aria-pressed="true"] { border-color: var(--ink); font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+          padding: 16px; margin-bottom: 16px; min-width: 0; }
+  .tiles { display: grid; gap: 16px; grid-template-columns: 2fr 1fr 1fr 1fr; margin-bottom: 16px; }
+  .tiles .card { margin: 0; }
+  .label { color: var(--ink-2); }
+  .value { font-size: 28px; font-weight: 600; line-height: 1.2; margin-top: 4px; }
+  .hero .value { font-size: 48px; }
+  .note { color: var(--ink-2); }
+  .columns { display: grid; gap: 16px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; padding: 0; list-style: none; }
+  .legend li { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
+  .key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; flex: none; }
+  .chart { position: relative; }
+  svg { display: block; max-width: 100%; }
+  svg text { fill: var(--ink-2); font-size: 12px; }
+  svg text.strong { fill: var(--ink); }
+  svg .tick { font-variant-numeric: tabular-nums; }
+  .tooltip { position: absolute; pointer-events: none; background: var(--surface);
+             border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+             box-shadow: 0 4px 16px rgba(0,0,0,.18); white-space: nowrap; z-index: 2; }
+  .tooltip div { display: flex; align-items: center; gap: 8px; }
+  .tooltip strong { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+  .tooltip .title { font-weight: 600; margin-bottom: 4px; }
+  .bar-row { display: grid; grid-template-columns: 22px minmax(0, 150px) 1fr 44px; gap: 8px;
+             align-items: center; padding: 3px 4px; border-radius: 6px; }
+  .bar-row:hover, .bar-row:focus-visible { background: var(--wash); }
+  .bar-row .pos, .bar-row .pts { font-variant-numeric: tabular-nums; text-align: right; }
+  .bar-row .pos { color: var(--ink-2); }
+  .bar-row .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-row .bar { height: 12px; background: var(--s1); border-radius: 0 4px 4px 0; }
+  .scroll { max-height: 440px; overflow: auto; }
+  .table-wrap { overflow: auto; max-height: 460px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th { color: var(--ink-2); font-weight: 500; position: sticky; top: 0; background: var(--surface); }
+  td.num, th.num { text-align: right; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--ink-2); }
+  .calendar { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .race { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; }
+  .race:has([aria-pressed="true"]) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+  .race button { flex: 1; text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 10px;
+                 background: none; border: 0; border-radius: 8px 8px 0 0; font-weight: 400; }
+  .race button:hover { background: var(--wash); }
+  .race a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 10px;
+            border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; color: inherit; text-decoration: none; }
+  .race a:hover, a.track-link:hover { background: var(--wash); }
+  .race .meta { color: var(--ink-2); font-size: 12px; }
+  .race .none { height: 80px; display: grid; place-items: center; color: var(--ink-2); font-size: 12px; }
+  .race .more { font-size: 12px; text-decoration: underline; }
+  a.track-link { display: block; border-radius: 8px; }
+  .sub a, .back { color: inherit; }
+  .back { display: inline-block; margin: 16px 0; }
+  .overview, .overview .table-wrap { max-height: none; }
+  .overview td { vertical-align: top; white-space: normal; padding-top: 8px; padding-bottom: 8px; }
+  .overview td.year { font-weight: 600; }
+  .overview .small { display: block; color: var(--ink-2); font-size: 12px; font-weight: 400; }
+  .overview .driver { display: block; min-width: 120px; }
+  .overview td.weather { min-width: 130px; }
+  .overview tr.changed > td { background: var(--wash); }
+  .overview tr.changed > td:first-child { box-shadow: inset 3px 0 0 var(--s2); }
+  .overview tr.full > td { padding: 0 0 12px 16px; }
+  details.card { margin-top: 0; }
+  details.card > summary { color: var(--ink); }
+  details.card > summary h2 { display: inline; margin: 0 8px 0 4px; }
+  details.card[open] > summary { margin-bottom: 8px; }
+  .record, .overview .record { color: var(--record); font-weight: 700; }
+  .badge { display: inline-block; font-weight: 600; }
+  .badge::before { content: "◆ "; color: var(--s2); }
+  .track path { fill: none; stroke: var(--ink); stroke-linejoin: round; stroke-linecap: round; }
+  .detail { display: grid; gap: 16px; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 12px 0 0; }
+  .facts dt { color: var(--ink-2); }
+  .facts dd { margin: 0; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 8px; }
+  footer { color: var(--ink-2); font-size: 12px; }
+  footer a { color: inherit; }
+  .license { white-space: pre-wrap; }
+  [hidden] { display: none !important; }
+  /* Narrow screens: show each edition as a block instead of one wide row. */
+  @media (max-width: 700px) {
+    .overview > table, .overview > table > tbody { display: block; }
+    .overview > table > thead { display: none; }
+    .overview > table > tbody > tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+                                  border-bottom: 1px solid var(--grid); padding: 4px 0; }
+    .overview > table > tbody > tr > td { border: 0; padding: 4px 8px; min-width: 0; overflow-wrap: anywhere; }
+    .overview > table > tbody > tr > td.action { grid-column: 3; grid-row: 1; justify-self: end; }
+    .overview > table > tbody > tr > td.wide, .overview > table > tbody > tr.full > td { grid-column: 1 / -1; }
+    .overview td[data-label]::before { content: attr(data-label); display: block; color: var(--ink-2); font-size: 12px; }
+    .overview .driver, .overview td.weather { min-width: 0; }
+    .overview tr.full > td { padding-left: 0; }
+  }
+  @media (max-width: 860px) {
+    .columns, .detail { grid-template-columns: minmax(0, 1fr); }
+    .tiles { grid-template-columns: 1fr 1fr; }
+    .tiles .hero { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div>
+      <h1>F1 Dashboard</h1>
+      <p class="sub" id="freshness"></p>
+    </div>
+    <div class="update">
+      <button type="button" id="update">Data bijwerken</button>
+      <p id="update-status" role="status"></p>
+    </div>
+  </div>
+
+  <div id="dashboard">
+  <div class="filters">
+    <label>Seizoen <select id="season"></select></label>
+    <div role="group" aria-label="Kampioenschap">
+      <button type="button" data-mode="drivers" aria-pressed="true">Coureurs</button>
+      <button type="button" data-mode="constructors" aria-pressed="false">Constructeurs</button>
+    </div>
+  </div>
+
+  <section class="tiles" id="tiles"></section>
+
+  <div class="columns">
+    <section class="card">
+      <h2>Verloop van het kampioenschap</h2>
+      <p class="sub" id="progress-sub"></p>
+      <ul class="legend" id="legend"></ul>
+      <div class="chart" id="progress"></div>
+      <details><summary>Toon als tabel</summary><div class="table-wrap" id="progress-table"></div></details>
+    </section>
+    <section class="card">
+      <h2>Stand</h2>
+      <p class="sub" id="standings-sub"></p>
+      <div class="scroll" id="standings"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Kalender</h2>
+    <p class="sub">Kies een race voor de uitslag, of klik op een baan voor de circuitpagina.</p>
+    <div class="calendar" id="calendar"></div>
+  </section>
+
+  <section class="card" id="detail" aria-live="polite"></section>
+  </div>
+
+  <div id="circuit-page" hidden></div>
+
+  <footer>
+    Data: <a href="https://github.com/f1db/f1db">F1DB</a>
+    (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), geselecteerd en bewerkt.
+    Baantekeningen: <a href="https://github.com/bacinger/f1-circuits">f1-circuits</a> (MIT).
+    Weer: <a href="https://open-meteo.com/">Open-Meteo</a>
+    (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), per sessie samengevat.
+    Onofficieel, niet-commercieel project, niet verbonden aan Formula 1.
+    <details>
+      <summary>Licentie van f1-circuits</summary>
+      <p class="license">MIT License
+
+Copyright (c) 2019-2025 Tomislav Bacinger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</p>
+    </details>
+  </footer>
+</main>
+
+<script type="application/json" id="f1-data">__F1_DATA__</script>
+<script>
+"use strict";
+const DATA = JSON.parse(document.getElementById("f1-data").textContent);
+const SERIES = 6;
+const SVG_NS = "http://www.w3.org/2000/svg";
+const state = { year: null, mode: "drivers", round: null, tab: "result" };
+const $ = id => document.getElementById(id);
+
+// All text goes through textContent: names come from external data.
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  node.append(...children.filter(c => c !== null && c !== undefined));
+  return node;
+}
+function svg(tag, attrs = {}, text) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+const number = v => v === null || v === undefined ? "–" : v.toLocaleString("nl-NL");
+const date = (iso, opts = { day: "numeric", month: "short" }) =>
+  new Date(iso + "T12:00:00").toLocaleDateString("nl-NL", opts);
+const longDate = iso => date(iso, { day: "numeric", month: "long", year: "numeric" });
+
+function table(headers, rows) {
+  const head = el("tr", {}, ...headers.map(h => el("th", h.num ? { class: "num" } : {}, h.label)));
+  const body = rows.map(row => el("tr", {}, ...row.map((cell, i) =>
+    el("td", headers[i].num ? { class: "num" } : {}, String(cell ?? "–")))));
+  return el("table", {}, el("thead", {}, head), el("tbody", {}, ...body));
+}
+
+const season = () => DATA.seasons[state.year];
+const completed = () => season().races.filter(r => r.result.length);
+
+/* ---------- header tiles ---------- */
+function tile(label, value, note, hero) {
+  return el("div", { class: hero ? "card hero" : "card" },
+    el("div", { class: "label" }, label),
+    el("div", { class: "value" }, value),
+    el("div", { class: "note" }, note));
+}
+function renderTiles() {
+  const s = season(), done = completed();
+  const list = s[state.mode];
+  const [first, second] = list;
+  const kind = state.mode === "drivers" ? "coureurs" : "constructeurs";
+  const tiles = [];
+  if (first) {
+    const lead = second ? `, ${number(Math.round((first.points - second.points) * 100) / 100)} voor op ${second.name}` : "";
+    tiles.push(tile(first.champion ? `Wereldkampioen ${kind}` : `Leider ${kind}`,
+      first.name, `${number(first.points)} punten${lead}`, true));
+  } else {
+    const why = state.mode === "constructors" && state.year < 1958
+      ? "Dit kampioenschap bestaat sinds 1958" : "Nog geen stand";
+    tiles.push(tile(`Leider ${kind}`, "–", why, true));
+  }
+  const next = s.races.find(r => !r.result.length);
+  tiles.push(tile("Races verreden", `${done.length} / ${s.races.length}`,
+    next ? `Zonder uitslag: ${next.short}, ${date(next.date)}` : "Seizoen compleet"));
+
+  const wins = new Map();
+  for (const race of done) {
+    for (const row of race.result.filter(r => r[0] === "1")) {
+      const id = state.mode === "drivers" ? row[1] : row[2];
+      wins.set(id, (wins.get(id) || 0) + 1);
+    }
+  }
+  const names = state.mode === "drivers" ? DATA.driverNames : DATA.teamNames;
+  const top = [...wins].sort((a, b) => b[1] - a[1]);
+  const tied = top.filter(w => w[1] === top[0]?.[1]);
+  tiles.push(tile("Meeste zeges", top.length ? String(top[0][1]) : "–",
+    tied.map(w => names[w[0]]).join(", ")));
+  tiles.push(tile("Verschillende winnaars", String(wins.size), kind[0].toUpperCase() + kind.slice(1)));
+  $("tiles").replaceChildren(...tiles);
+}
+
+/* ---------- championship progression ---------- */
+function niceStep(max) {
+  const raw = max / 5 || 1, power = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 5, 10].map(m => m * power).find(step => step >= raw);
+}
+function renderProgress() {
+  const s = season(), box = $("progress");
+  const rounds = s.races.filter(r => s[state.mode].some(e => r.round in e.progress));
+  const shown = s[state.mode].slice(0, SERIES);
+  const noun = state.mode === "drivers" ? "coureurs" : "constructeurs";
+  $("progress-sub").textContent = shown.length
+    ? `Punten na elke ronde, top ${shown.length} ${noun} van ${state.year}` : "Geen gegevens voor dit seizoen.";
+  $("legend").replaceChildren(...shown.map((e, i) => el("li", {},
+    el("span", { class: "key", style: `background:var(--s${i + 1})` }), e.name)));
+  box.replaceChildren();
+  $("progress-table").parentElement.hidden = !rounds.length;
+  if (!rounds.length) return;
+
+  const width = Math.max(box.clientWidth, 280), height = 360;
+  const m = { top: 12, right: width > 520 ? 118 : 12, bottom: 28, left: 40 };
+  const max = Math.max(1, ...shown.flatMap(e => Object.values(e.progress)));
+  const step = niceStep(max), top = Math.ceil(max / step) * step;
+  const x = i => rounds.length === 1 ? (m.left + width - m.right) / 2
+    : m.left + 6 + i * (width - m.left - m.right - 12) / (rounds.length - 1);
+  const y = v => height - m.bottom - v / top * (height - m.top - m.bottom);
+  const root = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, tabindex: 0, role: "img",
+    "aria-label": `Puntenverloop ${state.year}. Gebruik de pijltjestoetsen om rondes te bekijken.` });
+
+  for (let v = 0; v <= top + step / 2; v += step) {
+    root.append(svg("line", { x1: m.left, x2: width - m.right, y1: y(v), y2: y(v),
+      stroke: v === 0 ? "var(--axis)" : "var(--grid)" }));
+    root.append(svg("text", { x: m.left - 8, y: y(v) + 4, "text-anchor": "end", class: "tick" }, number(v)));
+  }
+  const every = Math.ceil(rounds.length / ((width - m.left - m.right) / 34));
+  rounds.forEach((r, i) => {
+    if (i % every === 0) root.append(svg("text", { x: x(i), y: height - 8, "text-anchor": "middle" }, r.abbr));
+  });
+  const cross = svg("line", { y1: m.top, y2: height - m.bottom, stroke: "var(--axis)", visibility: "hidden" });
+  root.append(cross);
+
+  const ends = [];
+  shown.forEach((entrant, i) => {
+    const points = rounds.map((r, j) => r.round in entrant.progress ? [x(j), y(entrant.progress[r.round])] : null);
+    let d = "", pen = "M";
+    for (const p of points) {
+      if (!p) { pen = "M"; continue; }
+      d += `${pen}${p[0].toFixed(1)},${p[1].toFixed(1)}`; pen = "L";
+    }
+    root.append(svg("path", { d, fill: "none", stroke: `var(--s${i + 1})`, "stroke-width": 2,
+      "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    const last = points.filter(Boolean).pop();
+    if (last) {
+      root.append(svg("circle", { cx: last[0], cy: last[1], r: 4, fill: `var(--s${i + 1})`,
+        stroke: "var(--surface)", "stroke-width": 2 }));
+      ends.push({ x: last[0], y: last[1], name: entrant.name });
+    }
+  });
+  // Label line ends only where there is room; legend and tooltip cover the rest.
+  if (m.right > 100) {
+    const placed = [];
+    for (const end of ends) {
+      if (placed.some(p => Math.abs(p - end.y) < 14)) continue;
+      placed.push(end.y);
+      const parts = end.name.split(" ");
+      const label = state.mode === "drivers" && parts.length > 1 ? parts.slice(1).join(" ") : end.name;
+      root.append(svg("text", { x: end.x + 10, y: end.y + 4, class: "strong" },
+        label.length > 15 ? label.slice(0, 14) + "…" : label));
+    }
+  }
+
+  const tip = el("div", { class: "tooltip" });
+  tip.hidden = true;
+  let active = rounds.length - 1;
+  function show(i) {
+    active = Math.max(0, Math.min(rounds.length - 1, i));
+    const race = rounds[active];
+    cross.setAttribute("x1", x(active)); cross.setAttribute("x2", x(active));
+    cross.setAttribute("visibility", "visible");
+    const rows = shown.map((e, k) => ({ e, k, v: e.progress[race.round] }))
+      .filter(r => r.v !== undefined).sort((a, b) => b.v - a.v);
+    tip.replaceChildren(el("div", { class: "title" }, `Ronde ${race.round} · ${race.short}`),
+      ...rows.map(r => el("div", {}, el("span", { class: "key", style: `background:var(--s${r.k + 1})` }),
+        el("strong", {}, number(r.v)), el("span", { class: "note" }, r.e.name))));
+    tip.hidden = false;
+    const left = x(active) + 12;
+    tip.style.left = `${left + tip.offsetWidth > width ? Math.max(0, x(active) - 12 - tip.offsetWidth) : left}px`;
+    tip.style.top = `${m.top}px`;
+  }
+  function hide() { tip.hidden = true; cross.setAttribute("visibility", "hidden"); }
+  root.addEventListener("pointermove", ev => {
+    const px = ev.clientX - root.getBoundingClientRect().left;
+    let best = 0;
+    rounds.forEach((_, i) => { if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i; });
+    show(best);
+  });
+  root.addEventListener("pointerleave", hide);
+  root.addEventListener("focus", () => show(active));
+  root.addEventListener("blur", hide);
+  root.addEventListener("keydown", ev => {
+    if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+    ev.preventDefault();
+    show(active + (ev.key === "ArrowRight" ? 1 : -1));
+  });
+  box.append(root, tip);
+
+  $("progress-table").replaceChildren(table(
+    [{ label: "Ronde" }, ...shown.map(e => ({ label: e.name, num: true }))],
+    rounds.map(r => [`${r.round}. ${r.short}`,
+      ...shown.map(e => r.round in e.progress ? number(e.progress[r.round]) : "–")])));
+}
+
+/* ---------- standings ---------- */
+function renderStandings() {
+  const list = season()[state.mode];
+  const max = Math.max(1, ...list.map(e => e.points));
+  $("standings-sub").textContent = list.length
+    ? `Punten ${state.year}, ${list.length} ${state.mode === "drivers" ? "coureurs" : "constructeurs"}`
+    : "Geen stand voor dit seizoen.";
+  $("standings").replaceChildren(...list.map(e => {
+    const detail = e.team ? `${e.name} (${e.team})` : e.name;
+    return el("div", { class: "bar-row", tabindex: 0, title: `${detail}: ${number(e.points)} punten` },
+      el("span", { class: "pos" }, e.pos),
+      el("span", { class: "who" }, e.name),
+      el("span", {}, el("div", { class: "bar", style: `width:${Math.max(0, e.points) / max * 100}%` })),
+      el("span", { class: "pts" }, number(e.points)));
+  }));
+  $("standings").scrollTop = 0;
+}
+
+/* ---------- circuits ---------- */
+function drawTrack(coords, width, height, stroke, label) {
+  // Equirectangular projection, accurate enough at the size of one circuit.
+  const lat = coords.reduce((sum, p) => sum + p[1], 0) / coords.length;
+  const k = Math.cos(lat * Math.PI / 180);
+  const pts = coords.map(p => [p[0] * k, -p[1]]);
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const minX = Math.min(...xs), minY = Math.min(...ys);
+  const w = Math.max(...xs) - minX, h = Math.max(...ys) - minY;
+  const pad = stroke * 3;
+  const scale = Math.min((width - 2 * pad) / w, (height - 2 * pad) / h);
+  const dx = (width - w * scale) / 2, dy = (height - h * scale) / 2;
+  const mapped = pts.map(p => [(p[0] - minX) * scale + dx, (p[1] - minY) * scale + dy]);
+  const root = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, class: "track",
+    role: "img", "aria-label": label });
+  root.append(svg("path", { "stroke-width": stroke,
+    d: "M" + mapped.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join("L") }));
+  return { root, start: mapped[0] };
+}
+
+function renderCalendar() {
+  $("calendar").replaceChildren(...season().races.map(race => {
+    const track = DATA.tracks[race.circuit];
+    const winners = race.result.filter(r => r[0] === "1").map(r => DATA.driverNames[r[1]]);
+    const button = el("button", { type: "button", "aria-pressed": race.round === state.round },
+      el("span", { class: "meta" }, `Ronde ${race.round} · ${date(race.date)}`),
+      el("strong", {}, race.short),
+      el("span", { class: "meta" }, winners.length ? `Winnaar: ${winners.join(" & ")}` : "Nog geen uitslag"));
+    button.addEventListener("click", () => {
+      state.round = race.round; state.tab = "result";
+      $("calendar").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === button));
+      renderDetail();
+      $("detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    let drawing = el("span", { class: "none" }, "Geen baantekening");
+    if (track) {
+      drawing = drawTrack(track, 120, 80, 1.5, "").root;
+      drawing.setAttribute("aria-hidden", "true");
+    }
+    const link = el("a", { href: circuitHref(race.circuit),
+      "aria-label": `Circuitpagina ${DATA.circuits[race.circuit].name}` },
+      drawing, el("span", { class: "more" }, "Circuit bekijken →"));
+    return el("div", { class: "race" }, button, link);
+  }));
+}
+
+function resultTable(rows) {
+  return table(
+    [{ label: "Pos" }, { label: "Coureur" }, { label: "Team" }, { label: "Grid", num: true },
+     { label: "Ronden", num: true }, { label: "Tijd / achterstand" }, { label: "Punten", num: true }],
+    rows.map(r => [r[0], DATA.driverNames[r[1]], DATA.teamNames[r[2]], r[3], r[4], r[5] || "–",
+      r[6] ? number(r[6]) : ""]));
+}
+
+function renderDetail() {
+  const race = season().races.find(r => r.round === state.round);
+  const circuit = DATA.circuits[race.circuit];
+  const track = DATA.tracks[race.circuit];
+
+  const map = el("div", {}, el("h2", {}, race.name + " " + state.year),
+    el("p", { class: "sub" }, el("a", { href: circuitHref(race.circuit) }, circuit.name),
+      ` · ${circuit.place}, ${circuit.country}`));
+  if (track) {
+    const drawn = drawTrack(track, 420, 300, 4, `Baan van ${circuit.name}`);
+    drawn.root.setAttribute("style", "width:100%;height:auto");
+    drawn.root.append(svg("circle", { cx: drawn.start[0], cy: drawn.start[1], r: 6, fill: "var(--s1)",
+      stroke: "var(--surface)", "stroke-width": 2 }));
+    map.append(el("a", { class: "track-link", href: circuitHref(race.circuit),
+      "aria-label": `Circuitpagina ${circuit.name}` }, drawn.root), el("div", { class: "note" },
+      "Blauwe stip: beginpunt van de tekening. Getoond is de lay-out uit f1-circuits; " +
+      "in oudere seizoenen kan de baan anders zijn geweest."));
+  } else {
+    map.append(el("p", { class: "note" }, "f1-circuits heeft geen tekening van dit circuit."));
+  }
+  const pole = race.result.find(r => r[7]), fastest = race.result.find(r => r[8]);
+  const facts = [
+    ["Datum", longDate(race.date)],
+    ["Baanlengte", `${number(race.length)} km`],
+    ["Bochten", number(race.turns)],
+    ["Ronden", number(race.laps)],
+    ["Raceafstand", race.distance ? `${number(race.distance)} km` : "–"],
+    ["Pole position", pole ? DATA.driverNames[pole[1]] : "–"],
+    ["Snelste ronde", fastest ? DATA.driverNames[fastest[1]] : "–"],
+  ];
+  map.append(el("dl", { class: "facts" }, ...facts.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])));
+
+  const results = el("div", {});
+  const tabs = [["result", "Race"], ["sprint", "Sprint"]].filter(([key]) => key === "result" || race.sprint.length);
+  if (tabs.length > 1) {
+    results.append(el("div", { class: "tabs" }, ...tabs.map(([key, label]) => {
+      const b = el("button", { type: "button", "aria-pressed": key === state.tab }, label);
+      b.addEventListener("click", () => { state.tab = key; renderDetail(); });
+      return b;
+    })));
+  } else {
+    results.append(el("h3", {}, "Uitslag"));
+  }
+  const rows = race[state.tab];
+  results.append(rows.length
+    ? el("div", { class: "table-wrap" }, resultTable(rows))
+    : el("p", { class: "note" }, "F1DB heeft nog geen uitslag van deze race."));
+
+  $("detail").replaceChildren(el("div", { class: "detail" }, map, results));
+}
+
+/* ---------- circuit page ---------- */
+const circuitHref = id => `#circuit/${encodeURIComponent(id)}`;
+const TYPES = { RACE: "Permanent circuit", ROAD: "Wegcircuit", STREET: "Stratencircuit" };
+const DIRECTIONS = { CLOCKWISE: "met de klok mee", ANTI_CLOCKWISE: "tegen de klok in" };
+const TIME_NOTES = { AGGREGATE: "som van 2 ronden", FOUR_LAPS: "tijd over 4 ronden" };
+const km = v => v.toLocaleString("nl-NL", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+// The time that counts: the last knockout part reached, otherwise the single time.
+const bestTime = row => row[6] || row[5] || row[4] || row[3] || "geen tijd";
+
+// All Grands Prix on one circuit, oldest first.
+function editionsOf(id) {
+  return Object.entries(DATA.seasons)
+    .flatMap(([year, s]) => s.races.filter(r => r.circuit === id).map(race => ({ year: Number(year), race })))
+    .sort((a, b) => a.race.date.localeCompare(b.race.date));
+}
+
+// Compare a race with the previous one on the same circuit.
+function compare(current, previous) {
+  if (!previous) return { changed: false, title: "Eerste editie", details: [] };
+  const a = previous.race, b = current.race;
+  const details = [];
+  if (a.length !== b.length) {
+    const diff = Math.round((b.length - a.length) * 1000);
+    details.push(`Lengte ${km(a.length)} → ${km(b.length)} km (${diff > 0 ? "+" : "−"}${number(Math.abs(diff))} m)`);
+  }
+  if (a.turns !== b.turns) details.push(`Bochten ${a.turns} → ${b.turns}`);
+  if (a.direction !== b.direction) details.push(`Rijrichting nu ${DIRECTIONS[b.direction]}`);
+  const newLayout = a.layout !== b.layout;
+  const changed = newLayout || details.length > 0;
+  const title = newLayout ? "Lay-out gewijzigd" : changed ? "Baangegevens aangepast" : "Ongewijzigd";
+  if (previous.year !== current.year - 1) {
+    details.push(previous.year === current.year
+      ? `Vergeleken met de ${a.short} van ${date(a.date)}`
+      : `Vergeleken met ${previous.year}`);
+  }
+  return { changed, title, details };
+}
+
+function mostFrequent(ids) {
+  const counts = new Map();
+  ids.forEach(id => counts.set(id, (counts.get(id) || 0) + 1));
+  const max = Math.max(0, ...counts.values());
+  if (!max) return "–";
+  const names = [...counts].filter(c => c[1] === max).map(c => DATA.driverNames[c[0]]);
+  return `${names.join(", ")} (${max}×)`;
+}
+
+const SKY = {
+  clear: ["☀️", "Onbewolkt"], "mostly-clear": ["🌤️", "Licht bewolkt"], partly: ["⛅", "Half bewolkt"],
+  cloudy: ["☁️", "Bewolkt"], fog: ["🌫️", "Mist"], drizzle: ["🌦️", "Lichte neerslag"],
+  rain: ["🌧️", "Regen"], snow: ["🌨️", "Sneeuw"],
+};
+
+function weatherCell(weather) {
+  const attrs = { class: "wide weather" };
+  if (!weather) return el("td", attrs, el("span", { class: "small" }, "Geen weerdata"));
+  const [sky, temperature, rain, wind, estimated] = weather;
+  const [icon, label] = SKY[sky];
+  return el("td", attrs,
+    el("span", {}, el("span", { "aria-hidden": "true" }, `${icon} `), label),
+    el("span", { class: "small" }, `${temperature} °C · ${rain ? `${number(rain)} mm` : "droog"}`),
+    el("span", { class: "small" }, `Wind ${wind} km/u`),
+    estimated ? el("span", { class: "small" }, "Tijdstip geschat*") : null);
+}
+
+const seconds = time => time.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+const TIME_PARTS = { 3: "", 4: "Q1", 5: "Q2", 6: "Q3" };
+// The time column of a row that the overview shows.
+const shownPart = row => [6, 5, 4].find(i => row[i]) || 3;
+
+// Fastest qualifying time per track configuration. Editions only compete when
+// layout, length, turns and direction are identical, also across a gap in years.
+// Returns, per record-holding race, where that time is and how many editions
+// took part. A configuration with a single edition has nothing to compare.
+function trackRecords(editions) {
+  const groups = new Map();
+  for (const { race } of editions) {
+    if (race.format === "AGGREGATE") continue; // a sum of two laps
+    let fastest = null;
+    race.qualifying.forEach((row, index) => {
+      for (const part of [3, 4, 5, 6]) {
+        if (row[part] && (!fastest || seconds(row[part]) < fastest.seconds)) {
+          fastest = { race, row: index, part, seconds: seconds(row[part]) };
+        }
+      }
+    });
+    if (!fastest) continue;
+    const key = [race.layout, race.length, race.turns, race.direction, race.format === "FOUR_LAPS"].join("|");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(fastest);
+  }
+  const records = new Map();
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const best = Math.min(...group.map(g => g.seconds));
+    group.filter(g => g.seconds === best)
+      .forEach(g => records.set(g.race, { ...g, editions: group.length }));
+  }
+  return records;
+}
+
+function qualiCell(race, index, record) {
+  const row = race.qualifying[index];
+  const label = { "data-label": `${index + 1}e` };
+  if (!row) return el("td", label, "–");
+  const isShown = record && record.row === index && record.part === shownPart(row);
+  const cell = el("td", label,
+    el("span", { class: "driver" }, DATA.driverNames[row[1]]),
+    el("span", { class: "small" }, DATA.teamNames[row[2]]),
+    el("span", { class: isShown ? "small record" : "small" }, bestTime(row)));
+  if (record && !isShown && (record.row === index || (index === 0 && record.row > 2))) {
+    // The record was set in an earlier part, or by a driver outside the top 3.
+    const holder = race.qualifying[record.row];
+    const who = record.row === index ? "" : `${DATA.driverNames[holder[1]]}, `;
+    cell.append(el("span", { class: "small record" },
+      `${who}${TIME_PARTS[record.part]} ${holder[record.part]}`));
+  }
+  if (record && (record.row === index || (index === 0 && record.row > 2))) {
+    cell.append(el("span", { class: "small record" }, `★ Snelste van ${record.editions} edities`));
+  }
+  if (index === 0) {
+    if (TIME_NOTES[race.format]) cell.append(el("span", { class: "small" }, TIME_NOTES[race.format]));
+    const poles = race.result.filter(r => r[7]).map(r => r[1]);
+    if (poles.length && !poles.includes(row[1])) {
+      cell.append(el("span", { class: "small" }, `Pole in de race: ${poles.map(p => DATA.driverNames[p]).join(", ")}`));
+    }
+  }
+  return cell;
+}
+
+// Drivers who shared a car also share the finishing position.
+function raceCell(race, index) {
+  const rows = race.result.filter(r => r[0] === String(index + 1));
+  const label = { "data-label": `${index + 1}e` };
+  if (!rows.length) return el("td", label, "–");
+  const unique = values => [...new Set(values)].join(" & ");
+  return el("td", label,
+    el("span", { class: "driver" }, unique(rows.map(r => DATA.driverNames[r[1]]))),
+    el("span", { class: "small" }, unique(rows.map(r => DATA.teamNames[r[2]]))),
+    el("span", { class: "small" }, rows[0][5] || "–"));
+}
+
+function fullQualifying(race, record) {
+  const knockout = race.qualifying.some(r => r[4] || r[5] || r[6]);
+  const times = knockout
+    ? [["Q1", 4], ["Q2", 5], ["Q3", 6]]
+    : [[TIME_NOTES[race.format] ? `Tijd (${TIME_NOTES[race.format]})` : "Tijd", 3]];
+  const full = table(
+    [{ label: "Pos" }, { label: "Coureur" }, { label: "Team" },
+     ...times.map(([label]) => ({ label, num: true })), { label: "Ronden", num: true }],
+    race.qualifying.map(r => [r[0], DATA.driverNames[r[1]], DATA.teamNames[r[2]],
+      ...times.map(([, i]) => r[i] || "–"), r[7]]));
+  const column = record ? times.findIndex(([, i]) => i === record.part) : -1;
+  if (column >= 0) full.tBodies[0].rows[record.row].cells[3 + column].classList.add("record");
+  return el("div", { class: "table-wrap" }, full);
+}
+
+const OVERVIEWS = {
+  race: {
+    title: "Racewinnaars", rows: "result", weather: "raceWeather", cell: raceCell,
+    full: race => el("div", { class: "table-wrap" }, resultTable(race.result)),
+    empty: "F1DB heeft nog geen race-uitslag.", name: "race-uitslag",
+    note: "*Tijdstip geschat: de starttijd is onbekend, daarom het gemiddelde van 12:00 tot " +
+      "17:00 uur op de racedag (neerslag opgeteld).",
+  },
+  qualifying: {
+    title: "Kwalificatie door de jaren heen", rows: "qualifying", weather: "qualifyingWeather",
+    cell: qualiCell, full: fullQualifying, records: trackRecords,
+    empty: "F1DB heeft nog geen kwalificatie-uitslag.", name: "kwalificatie",
+    note: "*Tijdstip geschat: de starttijd is onbekend, daarom het gemiddelde van 12:00 tot " +
+      "17:00 uur (neerslag opgeteld), zonder bekende datum op de dag vóór de race.",
+  },
+};
+const openSections = { race: true, qualifying: true }; // kept while browsing circuits
+
+function overviewTable(editions, overview) {
+  const columns = ["Jaar", "Baan", "Wijziging t.o.v. vorige editie", "Weer", "1e", "2e", "3e", ""];
+  const body = el("tbody", {});
+  const records = overview.records ? overview.records(editions) : new Map();
+  for (let i = editions.length - 1; i >= 0; i--) {
+    const { year, race } = editions[i];
+    const change = compare(editions[i], editions[i - 1]);
+    const row = el("tr", change.changed ? { class: "changed" } : {},
+      el("td", { class: "year" }, String(year),
+        el("span", { class: "small" }, race.short), el("span", { class: "small" }, date(race.date))),
+      el("td", {}, `${km(race.length)} km`, el("span", { class: "small" }, `${race.turns} bochten`)),
+      el("td", { class: "wide" }, el("span", change.changed ? { class: "badge" } : {}, change.title),
+        ...change.details.map(d => el("span", { class: "small" }, d))),
+      weatherCell(race[overview.weather]));
+    body.append(row);
+    if (!race[overview.rows].length) {
+      row.append(el("td", { colspan: 4, class: "note wide" }, overview.empty));
+      continue;
+    }
+    const button = el("button", { type: "button", "aria-expanded": "false",
+      "aria-label": `Volledige ${overview.name} ${race.short} ${year}` }, "Alles");
+    const record = records.get(race);
+    row.append(...[0, 1, 2].map(position => overview.cell(race, position, record)),
+      el("td", { class: "action" }, button));
+    let full = null;
+    button.addEventListener("click", () => {
+      if (!full) {
+        full = el("tr", { class: "full" }, el("td", { colspan: columns.length }, overview.full(race, record)));
+        row.after(full);
+      } else {
+        full.hidden = !full.hidden;
+      }
+      button.setAttribute("aria-expanded", String(!full.hidden));
+      button.textContent = full.hidden ? "Alles" : "Sluit";
+    });
+  }
+  const head = el("tr", {}, ...columns.map(c => el("th", {}, c)));
+  return el("div", { class: "table-wrap overview" }, el("table", {}, el("thead", {}, head), body));
+}
+
+function overviewSection(editions, key) {
+  const overview = OVERVIEWS[key];
+  const section = el("details", { class: "card", "data-section": key },
+    el("summary", {}, el("h2", {}, overview.title),
+      el("span", { class: "note" }, `${editions.length} ${editions.length === 1 ? "editie" : "edities"}`)),
+    el("p", { class: "sub" }, "Alle edities op dit circuit, nieuwste bovenaan. Gemarkeerde rijen: " +
+      "de baan is anders dan bij de editie eronder, volgens de lay-outs en baangegevens van F1DB." +
+      (key === "qualifying" ? " Tijden van verschillende lay-outs zijn niet vergelijkbaar." : "")),
+    key === "qualifying" ? el("p", { class: "sub" },
+      el("span", { class: "record" }, "★ In het rood"),
+      ": de snelste kwalificatietijd van alle edities met dezelfde lay-out, lengte, bochten en " +
+      "rijrichting (alle kwalificatiedelen tellen mee). Het weer is niet meegewogen.") : "",
+    el("p", { class: "sub" }, "Weer: modelgegevens van Open-Meteo voor de plek van het circuit, " +
+      `geen meting op de baan. ${overview.note}`),
+    overviewTable(editions, overview));
+  section.open = openSections[key];
+  section.addEventListener("toggle", () => { openSections[key] = section.open; });
+  return section;
+}
+
+function renderCircuit(id) {
+  const circuit = DATA.circuits[id], editions = editionsOf(id), track = DATA.tracks[id];
+  const held = editions.filter(e => e.race.result.length);
+  const latest = (held[held.length - 1] || editions[editions.length - 1]).race;
+  const winners = held.flatMap(e => e.race.result.filter(r => r[0] === "1").map(r => r[1]));
+  const fastest = held.flatMap(e => e.race.qualifying.slice(0, 1).map(r => r[1]));
+
+  const info = el("div", {});
+  const facts = [
+    ["Plaats", `${circuit.place}, ${circuit.country}`],
+    ["Type", TYPES[circuit.type] || circuit.type],
+    ["Rijrichting", DIRECTIONS[latest.direction]],
+    ["Lengte", `${km(latest.length)} km`],
+    ["Bochten", number(latest.turns)],
+    ["Grands Prix verreden", String(held.length)],
+    ["Eerste en laatste", held.length ? `${held[0].year} – ${held[held.length - 1].year}` : "–"],
+    ["Meeste zeges", mostFrequent(winners)],
+    ["Vaakst snelste in kwalificatie", mostFrequent(fastest)],
+  ];
+  if (circuit.previous) facts.push(["Eerdere namen", circuit.previous.replaceAll(";", ", ")]);
+  info.append(el("dl", { class: "facts" }, ...facts.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
+    el("p", { class: "note" }, `Lengte, bochten en rijrichting gelden voor de editie van ${longDate(latest.date)}.`));
+
+  const map = el("div", {});
+  if (track) {
+    const drawn = drawTrack(track, 520, 340, 4, `Baan van ${circuit.name}`);
+    drawn.root.setAttribute("style", "width:100%;height:auto");
+    map.append(drawn.root, el("p", { class: "note" },
+      "Eén lay-out uit f1-circuits; eerdere versies van de baan zijn niet getekend."));
+  } else {
+    map.append(el("p", { class: "note" }, "f1-circuits heeft geen tekening van dit circuit."));
+  }
+
+  const back = el("a", { class: "back", href: "#" }, "← Terug naar het dashboard");
+  $("circuit-page").replaceChildren(back,
+    el("section", { class: "card" }, el("h2", {}, circuit.name),
+      el("div", { class: "detail" }, map, info)),
+    overviewSection(editions, "race"),
+    overviewSection(editions, "qualifying"));
+}
+
+let dashboardScroll = 0;
+function route() {
+  const match = location.hash.match(/^#circuit\/(.+)$/);
+  const id = match && decodeURIComponent(match[1]);
+  const known = id !== null && Object.hasOwn(DATA.circuits, id) && editionsOf(id).length > 0;
+  if (known && !$("dashboard").hidden) dashboardScroll = window.scrollY;
+  $("dashboard").hidden = known;
+  $("circuit-page").hidden = !known;
+  if (known) {
+    renderCircuit(id);
+    document.title = `${DATA.circuits[id].name} · F1 Dashboard`;
+    window.scrollTo(0, 0);
+  } else {
+    $("circuit-page").replaceChildren();
+    document.title = "F1 Dashboard";
+    window.scrollTo(0, dashboardScroll);
+  }
+}
+
+/* ---------- update button ---------- */
+const MESSAGE_KEY = "f1-update-message";
+function initUpdate(latestYear, latestRound) {
+  const button = $("update"), status = $("update-status");
+  const isWeb = location.protocol.startsWith("http");
+  // A hosted copy (such as GitHub Pages) has no server that can update.
+  if (isWeb && !["127.0.0.1", "localhost"].includes(location.hostname)) {
+    button.parentElement.hidden = true;
+    return;
+  }
+  // A page opened as a file cannot start a download; the local server can.
+  if (!isWeb) {
+    button.disabled = true;
+    status.append("Bijwerken kan via de lokale server: ",
+      el("code", {}, "python3 -I build.py --serve"));
+    return;
+  }
+  try {
+    status.textContent = sessionStorage.getItem(MESSAGE_KEY) || "";
+    sessionStorage.removeItem(MESSAGE_KEY);
+  } catch { /* storage unavailable: no message after reload */ }
+
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    button.textContent = "Bezig met bijwerken…";
+    status.textContent = "Data downloaden en dashboard opbouwen.";
+    try {
+      const response = await fetch("/api/update", { method: "POST", headers: { "X-F1-Update": "1" } });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error);
+      const { year, round, name } = body.latest;
+      const message = year === latestYear && round === latestRound
+        ? `Data opgehaald. Geen nieuwe race: ${name} is nog de laatste.`
+        : `Bijgewerkt. Nieuwste uitslag: ${name} ${year}.`;
+      try { sessionStorage.setItem(MESSAGE_KEY, message); } catch { /* see above */ }
+      location.reload();
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Data bijwerken";
+      status.textContent = error instanceof TypeError
+        ? "Mislukt: de lokale server reageert niet. Start hem opnieuw."
+        : `Mislukt: ${error.message}`;
+    }
+  });
+}
+
+/* ---------- wiring ---------- */
+function renderChampionship() { renderTiles(); renderProgress(); renderStandings(); }
+function renderSeason() {
+  const done = completed();
+  state.round = (done[done.length - 1] || season().races[0]).round;
+  state.tab = "result";
+  renderChampionship(); renderCalendar(); renderDetail();
+}
+function init() {
+  const years = Object.keys(DATA.seasons).map(Number).sort((a, b) => b - a);
+  $("season").append(...years.map(y => el("option", { value: y }, String(y))));
+  state.year = years.find(y => DATA.seasons[y].races.some(r => r.result.length));
+  $("season").value = state.year;
+  $("season").addEventListener("change", ev => { state.year = Number(ev.target.value); renderSeason(); });
+  for (const button of document.querySelectorAll("[data-mode]")) {
+    button.addEventListener("click", () => {
+      state.mode = button.dataset.mode;
+      document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", b === button));
+      renderChampionship();
+    });
+  }
+  const latest = DATA.seasons[state.year].races.filter(r => r.result.length).pop();
+  $("freshness").textContent =
+    `Bijgewerkt tot en met ${latest.name} ${state.year} (${longDate(latest.date)}). ` +
+    `Gebouwd op ${longDate(DATA.built)}.`;
+  initUpdate(state.year, latest.round);
+  renderSeason();
+  history.scrollRestoration = "manual";
+  window.addEventListener("hashchange", route);
+  route();
+  let frame;
+  let lastWidth = $("progress").clientWidth;
+  new ResizeObserver(() => {
+    const width = $("progress").clientWidth;
+    if (!width || width === lastWidth) return; // width is 0 while hidden
+    lastWidth = width;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(renderProgress);
+  }).observe($("progress"));
+}
+init();
+</script>
+</body>
+</html>

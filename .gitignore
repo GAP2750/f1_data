@@ -1,0 +1,10 @@
+# Downloads, except the weather cache: it saves thousands of requests per build.
+data/*
+!data/weather/
+data/weather/*
+!data/weather/weather.json
+
+dist/
+__pycache__/
+*.tmp
+.DS_Store
