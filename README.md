@@ -52,13 +52,12 @@ De online versie heeft geen bijwerkknop; de workflow doet het bijwerken.
 | Verloop | Punten na elke ronde, top 6, ook als tabel |
 | Stand | Alle coureurs of constructeurs met punten |
 | Kalender | Alle races van het seizoen met baantekening en winnaar |
-| Racedetail | Baan, circuitgegevens, uitslag van race en sprint |
-| Circuitpagina | Klik op een baan: circuitgegevens, plus inklapbare tabellen met racewinnaars en kwalificatie van alle jaren, met baanwijzigingen en weer; de snelste kwalificatietijd per baanversie in het rood |
+| Circuitpagina | Klik op een race in de kalender: circuitgegevens, plus inklapbare tabellen met racewinnaars, sprintuitslagen en kwalificatie van alle jaren, met baanwijzigingen en weer; de snelste kwalificatietijd per baanversie in het rood |
 
 ## Bestanden
 
 - `build.py` - downloadt de data, bouwt `dist/index.html` en draait de lokale server
-- `weather.py` - haalt het weer per race en kwalificatie op
+- `weather.py` - haalt het weer per race, sprint en kwalificatie op
 - `template.html` - opmaak en grafieken van het dashboard
 - `data/` - gedownloade bronbestanden en de weercache
 - `.github/workflows/pages.yml` - publiceert naar GitHub Pages

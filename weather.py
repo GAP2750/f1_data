@@ -1,4 +1,4 @@
-"""Weather during qualifying and races, from the Open-Meteo historical archive.
+"""Weather during qualifying, sprints and races, from the Open-Meteo archive.
 
 The values come from a weather model for the circuit's coordinates, not from
 measurements at the track. Results are cached in data/weather/, so only new
@@ -44,26 +44,32 @@ def window(date, clock, hours, fallback_date, latitude, longitude):
 
 
 def sessions(db):
-    """Every qualifying and race that has a result, newest first.
+    """Every qualifying, sprint and race that has a result, newest first.
 
-    Keys are "year-round" for qualifying and "year-round-race" for the race.
+    Keys are "year-round" for qualifying, with "-sprint" or "-race" added for
+    the other sessions.
     """
     rows = db.execute(
         "SELECT r.year, r.round, r.date, r.time, r.qualifying_date, r.qualifying_time, "
-        "c.latitude, c.longitude, "
+        "r.sprint_race_date, r.sprint_race_time, c.latitude, c.longitude, "
         "EXISTS (SELECT 1 FROM race_data d WHERE d.race_id = r.id "
         "AND d.type = 'QUALIFYING_RESULT'), "
         "EXISTS (SELECT 1 FROM race_data d WHERE d.race_id = r.id "
-        "AND d.type = 'RACE_RESULT') "
+        "AND d.type = 'RACE_RESULT'), "
+        "EXISTS (SELECT 1 FROM race_data d WHERE d.race_id = r.id "
+        "AND d.type = 'SPRINT_RACE_RESULT') "
         "FROM race r JOIN circuit c ON c.id = r.circuit_id ORDER BY r.date DESC")
-    for (year, round_, date, clock, quali_date, quali_clock, latitude, longitude,
-         has_qualifying, has_race) in rows:
+    for (year, round_, date, clock, quali_date, quali_clock, sprint_date, sprint_clock,
+         latitude, longitude, has_qualifying, has_race, has_sprint) in rows:
+        # Without a known date, qualifying and sprint count as the day before.
+        day_before = dt.date.fromisoformat(date) - dt.timedelta(days=1)
         if has_race:
             yield f"{year}-{round_}-race", window(
                 date, clock, 2, None, latitude, longitude)
+        if has_sprint:
+            yield f"{year}-{round_}-sprint", window(
+                sprint_date, sprint_clock, 1, day_before, latitude, longitude)
         if has_qualifying:
-            # Without a known date, assume the day before the race.
-            day_before = dt.date.fromisoformat(date) - dt.timedelta(days=1)
             yield f"{year}-{round_}", window(
                 quali_date, quali_clock, 1, day_before, latitude, longitude)
 

@@ -147,6 +147,7 @@ def load_database():
             "result": [], "sprint": [], "qualifying": [],
             "qualifyingWeather": conditions.get(f"{r['year']}-{r['round']}"),
             "raceWeather": conditions.get(f"{r['year']}-{r['round']}-race"),
+            "sprintWeather": conditions.get(f"{r['year']}-{r['round']}-sprint"),
         }
         races[r["id"]] = race
         season = seasons.setdefault(r["year"], {"races": [], "drivers": {}, "constructors": {}})
